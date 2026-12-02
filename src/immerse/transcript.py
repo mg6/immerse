@@ -377,26 +377,24 @@ class TranscriptManager:
 
         with self._lock:
             now = self._clock()
-            if not force and now < self._backoff_until:
-                remaining = max(1, math.ceil(self._backoff_until - now))
-                return TranscriptResult(
-                    status="error",
-                    video_id=video_id,
-                    source="youtube",
-                    error=f"YouTube rate limit (429); retrying in {remaining}s",
-                    retry_after=remaining,
-                )
-
             if video_id in self._in_flight:
                 return TranscriptResult(status="loading", video_id=video_id, source="youtube")
 
-            if not force and self._debounce_seconds > 0:
-                if self._last_seen_video_id != video_id:
-                    self._pending_since.clear()
-                    self._last_seen_video_id = video_id
-                started = self._pending_since.setdefault(video_id, now)
-                if now - started < self._debounce_seconds:
-                    return TranscriptResult(status="loading", video_id=video_id, source="youtube")
+            if not force:
+                if now < self._backoff_until:
+                    remaining = max(1, math.ceil(self._backoff_until - now))
+                    return TranscriptResult(
+                        status="error",
+                        video_id=video_id,
+                        source="youtube",
+                        error=f"YouTube rate limit (429); retrying in {remaining}s",
+                        retry_after=remaining,
+                    )
+                return TranscriptResult(
+                    status="not_downloaded",
+                    video_id=video_id,
+                    source="youtube",
+                )
 
             self._pending_since.pop(video_id, None)
             self._last_seen_video_id = video_id

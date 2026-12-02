@@ -78,9 +78,13 @@ Second line.
                 sub_file.write_text("WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nCached line\n", encoding="utf-8")
                 return sub_file
 
-            mgr = TranscriptManager(cache_dir=cache_dir, downloader=fake_downloader, debounce_seconds=0.0)
+            mgr = TranscriptManager(cache_dir=cache_dir, downloader=fake_downloader)
             url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
-            first = mgr.get_transcript(url)
+            initial = mgr.get_transcript(url)
+            self.assertEqual(initial.status, "not_downloaded")
+            self.assertEqual(calls, [])
+
+            first = mgr.retry_transcript(url)
             self.assertEqual(first.status, "loading")
 
             deadline = time.monotonic() + 2.0
@@ -172,49 +176,13 @@ Second line.
             mgr = TranscriptManager(
                 cache_dir=Path(tmp),
                 downloader=fake_downloader,
-                debounce_seconds=0.0,
             )
             url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
-            mgr.get_transcript(url, player="chromium")
+            mgr.retry_transcript(url, player="chromium")
             deadline = time.monotonic() + 2.0
             while time.monotonic() < deadline and mgr.get_transcript(url, player="chromium").status == "loading":
                 time.sleep(0.02)
             self.assertEqual(seen_browsers, ["chromium"])
-
-    def test_manager_debounces_youtube_downloads(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            now = [10.0]
-            calls: list[str] = []
-
-            def fake_downloader(url: str, video_id: str, video_dir: Path, sub_langs: str) -> Path:
-                calls.append(video_id)
-                video_dir.mkdir(parents=True, exist_ok=True)
-                sub_file = video_dir / f"{video_id}.en.vtt"
-                sub_file.write_text("WEBVTT\n\n00:00:00.000 --> 00:00:02.000\nDebounced\n", encoding="utf-8")
-                return sub_file
-
-            mgr = TranscriptManager(
-                cache_dir=Path(tmp),
-                downloader=fake_downloader,
-                debounce_seconds=3.0,
-                clock=lambda: now[0],
-            )
-            url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
-            self.assertEqual(mgr.get_transcript(url).status, "loading")
-            self.assertEqual(calls, [])
-
-            now[0] = 12.9
-            self.assertEqual(mgr.get_transcript(url).status, "loading")
-            self.assertEqual(calls, [])
-
-            now[0] = 13.0
-            self.assertEqual(mgr.get_transcript(url).status, "loading")
-
-            deadline = time.monotonic() + 2.0
-            while time.monotonic() < deadline and mgr.get_transcript(url).status == "loading":
-                time.sleep(0.02)
-            self.assertEqual(calls, ["dQw4w9WgXcQ"])
-            self.assertEqual(mgr.get_transcript(url).status, "ready")
 
     def test_global_429_backoff_and_retry_immediately(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -241,7 +209,7 @@ Second line.
             url1 = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
             url2 = "https://www.youtube.com/watch?v=abcDEF12345"
 
-            mgr.get_transcript(url1)
+            mgr.retry_transcript(url1)
             deadline = time.monotonic() + 2.0
             while time.monotonic() < deadline and mgr.get_transcript(url1).status == "loading":
                 time.sleep(0.02)

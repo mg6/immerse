@@ -380,11 +380,20 @@
         return;
       }
 
+      if (transcript.status === "not_downloaded") {
+        transcriptLoadedUrl = url;
+        renderMessage("Transcript not downloaded yet.", "Transcribe");
+        return;
+      }
+
       transcriptLoadedUrl = url;
-      const showRetry = transcript.status === "error" || transcript.status === "unavailable";
+      const buttonLabel =
+        transcript.status === "error" || transcript.status === "unavailable"
+          ? "Try immediately"
+          : null;
       if (typeof transcript.retry_after === "number" && transcript.retry_after > 0) {
         let remaining = transcript.retry_after;
-        renderMessage(`YouTube rate limit (429); retrying in ${remaining}s`, showRetry);
+        renderMessage(`YouTube rate limit (429); retrying in ${remaining}s`, buttonLabel);
         retryCountdownTimer = setInterval(() => {
           remaining -= 1;
           if (currentMediaUrl !== url) {
@@ -397,10 +406,10 @@
             fetchTranscript(url, player);
             return;
           }
-          renderMessage(`YouTube rate limit (429); retrying in ${remaining}s`, showRetry);
+          renderMessage(`YouTube rate limit (429); retrying in ${remaining}s`, buttonLabel);
         }, 1000);
       } else {
-        renderMessage(transcript.error || "No transcript available for this media.", showRetry);
+        renderMessage(transcript.error || "No transcript available for this media.", buttonLabel);
       }
     }
 
@@ -436,18 +445,18 @@
       }
     }
 
-    function renderMessage(message, showRetry = false) {
+    function renderMessage(message, buttonLabel = null) {
       currentCues = [];
       cueElements = [];
       activeIndex = -1;
       contentEl.className = "empty-state";
       const text = document.createElement("div");
       text.textContent = message;
-      if (showRetry) {
+      if (buttonLabel) {
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "retry-btn";
-        btn.textContent = "Try immediately";
+        btn.textContent = buttonLabel;
         btn.addEventListener("click", retryTranscript);
         contentEl.replaceChildren(text, btn);
       } else {
