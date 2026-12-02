@@ -20,66 +20,6 @@ MediaSeeker = Callable[[float], bool]
 MediaPlayPauser = Callable[[], bool]
 
 
-class PositionTracker:
-    """Keeps playback position running smoothly across D-Bus reads and seeks."""
-
-    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
-        self._clock = clock
-        self._lock = threading.Lock()
-        self._last_url: str | None = None
-        self._last_player: str | None = None
-        self._last_status: str = "idle"
-        self._last_dbus_pos: float = 0.0
-        self._tracked_pos: float = 0.0
-        self._last_time: float = clock()
-        self._last_seek_time: float = -1e9
-        self._last_seek_pos: float = 0.0
-
-    def update(self, media: MediaState) -> MediaState:
-        now = self._clock()
-        with self._lock:
-            if media.url != self._last_url or media.player != self._last_player:
-                self._last_url = media.url
-                self._last_player = media.player
-                self._last_status = media.status
-                self._last_dbus_pos = media.position
-                self._tracked_pos = media.position
-                self._last_time = now
-                self._last_seek_time = -1e9
-                return media
-
-            elapsed = max(0.0, now - self._last_time)
-            if self._last_status == "playing" and media.status == "playing":
-                self._tracked_pos += elapsed
-
-            dbus_changed = abs(media.position - self._last_dbus_pos) > 0.05
-            just_seeked = (now - self._last_seek_time) < 1.5
-            is_seek_zero_glitch = just_seeked and media.position == 0.0 and self._last_seek_pos > 1.0
-
-            if dbus_changed and not is_seek_zero_glitch:
-                self._tracked_pos = media.position
-            elif media.position > 0.0 and self._tracked_pos == 0.0 and not just_seeked:
-                self._tracked_pos = media.position
-
-            if media.duration is not None and media.duration >= 0:
-                self._tracked_pos = min(self._tracked_pos, media.duration)
-            self._tracked_pos = max(0.0, self._tracked_pos)
-
-            self._last_dbus_pos = media.position
-            self._last_status = media.status
-            self._last_time = now
-            return replace(media, position=self._tracked_pos)
-
-    def on_seek(self, position: float) -> None:
-        now = self._clock()
-        with self._lock:
-            target = max(0.0, float(position))
-            self._tracked_pos = target
-            self._last_time = now
-            self._last_seek_time = now
-            self._last_seek_pos = target
-
-
 class AppState:
     """Shared application state for Flask route handlers."""
 
@@ -90,7 +30,7 @@ class AppState:
         media_reader: MediaReader = read_media_state,
         media_seeker: MediaSeeker = seek_media,
         media_play_pauser: MediaPlayPauser = toggle_play_pause,
-        position_tracker: PositionTracker | None = None,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.config = config
         self.transcript_manager = transcript_manager or TranscriptManager(
@@ -102,15 +42,61 @@ class AppState:
         self.media_reader = media_reader
         self.media_seeker = media_seeker
         self.media_play_pauser = media_play_pauser
-        self.position_tracker = position_tracker or PositionTracker()
+        self._clock = clock
+        self._state_lock = threading.Lock()
+        self._duration_cache: dict[str, float] = {}
+        self._last_url: str | None = None
+        self._last_player: str | None = None
+        self._last_status: str = "idle"
+        self._last_dbus_pos: float = 0.0
+        self._tracked_pos: float = 0.0
+        self._last_time: float = clock()
 
     def read_media_state(self) -> MediaState:
-        return self.position_tracker.update(self.media_reader())
+        media = self.media_reader()
+        now = self._clock()
+        with self._state_lock:
+            duration = media.duration
+            if media.url:
+                if duration is not None and duration > 0:
+                    self._duration_cache[media.url] = duration
+                elif duration is None:
+                    duration = self._duration_cache.get(media.url)
+
+            if media.url != self._last_url or media.player != self._last_player or media.status == "stopped":
+                self._last_url = media.url
+                self._last_player = media.player
+                self._last_status = media.status
+                self._last_dbus_pos = media.position
+                self._tracked_pos = media.position
+                self._last_time = now
+                return replace(media, duration=duration)
+
+            elapsed = max(0.0, now - self._last_time)
+            if self._last_status == "playing" and media.status == "playing":
+                self._tracked_pos += elapsed
+
+            if media.position > 0.0 and media.position != self._last_dbus_pos:
+                self._tracked_pos = media.position
+            elif media.position > 0.0 and self._tracked_pos == 0.0:
+                self._tracked_pos = media.position
+
+            if duration is not None and duration >= 0:
+                self._tracked_pos = min(self._tracked_pos, duration)
+            self._tracked_pos = max(0.0, self._tracked_pos)
+
+            self._last_dbus_pos = media.position
+            self._last_status = media.status
+            self._last_time = now
+            return replace(media, position=self._tracked_pos, duration=duration)
 
     def seek_media(self, position: float) -> bool:
         if not self.media_seeker(position):
             return False
-        self.position_tracker.on_seek(position)
+        now = self._clock()
+        with self._state_lock:
+            self._tracked_pos = max(0.0, float(position))
+            self._last_time = now
         return True
 
     def toggle_play_pause(self) -> bool:

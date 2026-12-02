@@ -123,12 +123,14 @@ class DbusMprisBackend:
         )
         props_iface = Properties(player_addr)
         (props,) = self._call(props_iface.get_all())
-        if "Position" not in props:
-            try:
-                (pos,) = self._call(props_iface.get("Position"))
-                props["Position"] = pos
-            except (DBusErrorResponse, TimeoutError, OSError):
-                pass
+        try:
+            (pos,) = self._call(props_iface.get("Position"))
+            pos_val = _unwrap_variant(pos)
+            if isinstance(pos_val, (int, float)) and not isinstance(pos_val, bool):
+                if pos_val > 0 or "Position" not in props:
+                    props["Position"] = pos
+        except (DBusErrorResponse, TimeoutError, OSError):
+            pass
         return props
 
     def set_position(self, bus_name: str, track_id: str, position_us: int) -> None:

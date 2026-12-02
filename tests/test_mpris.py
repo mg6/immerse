@@ -1,7 +1,7 @@
 import unittest
 from typing import Any
 
-from immerse.mpris import parse_mpris_properties, read_media_state, seek_media, toggle_play_pause
+from immerse.mpris import DbusMprisBackend, parse_mpris_properties, read_media_state, seek_media, toggle_play_pause
 
 
 class FakeMprisBackend:
@@ -120,6 +120,28 @@ class MprisTests(unittest.TestCase):
         self.assertTrue(toggle_play_pause(backend=backend))
         self.assertEqual(backend.play_pauses, ["org.mpris.MediaPlayer2.firefox"])
         self.assertFalse(toggle_play_pause(backend=FakeMprisBackend()))
+
+    def test_dbus_backend_always_reads_position_property(self) -> None:
+        from jeepney import new_method_return
+
+        class FakeConn:
+            def __init__(self) -> None:
+                self.members: list[str] = []
+
+            def send_and_get_reply(self, msg: Any, timeout: float | None = None) -> Any:
+                member = msg.header.fields.get(3)  # HeaderFields.member
+                self.members.append(member)
+                if member == "GetAll":
+                    return new_method_return(msg, "a{sv}", [{"PlaybackStatus": ("s", "Playing"), "Position": ("x", 0)}])
+                if member == "Get":
+                    return new_method_return(msg, "v", [("x", 42_000_000)])
+                raise AssertionError(f"Unexpected member {member}")
+
+        conn = FakeConn()
+        props = DbusMprisBackend(conn).get_player_properties("org.mpris.MediaPlayer2.firefox")
+        self.assertEqual(conn.members, ["GetAll", "Get"])
+        state = parse_mpris_properties("org.mpris.MediaPlayer2.firefox", props)
+        self.assertAlmostEqual(state.position, 42.0)
 
 
 if __name__ == "__main__":

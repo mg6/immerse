@@ -4,7 +4,7 @@ from pathlib import Path
 
 from immerse.config import Config
 from immerse.mpris import MediaState
-from immerse.server import AppState, PositionTracker, create_app
+from immerse.server import AppState, create_app
 from immerse.transcript import TranscriptManager
 
 
@@ -112,7 +112,7 @@ class ServerTests(unittest.TestCase):
             self.assertEqual(resp.status_code, 502)
             self.assertEqual(resp.get_json()["ok"], False)
 
-    def test_position_tracker_keeps_running_and_preserves_seek(self) -> None:
+    def test_reads_position_from_mpris_and_caches_duration(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             cfg = Config(
@@ -123,42 +123,58 @@ class ServerTests(unittest.TestCase):
                 sub_langs="en",
             )
             cfg.ensure_dirs()
-            now = [100.0]
-            dbus_pos = [0.0]
-
-            app_state = AppState(
-                config=cfg,
-                transcript_manager=TranscriptManager(cache_dir=cfg.transcripts_cache_dir),
-                media_reader=lambda: MediaState(
+            current_state = [
+                MediaState(
                     status="playing",
                     url="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
                     title="Test Video",
-                    position=dbus_pos[0],
+                    position=12.5,
                     duration=120.0,
                     player="firefox",
-                ),
+                )
+            ]
+
+            now = [100.0]
+            app_state = AppState(
+                config=cfg,
+                transcript_manager=TranscriptManager(cache_dir=cfg.transcripts_cache_dir),
+                media_reader=lambda: current_state[0],
                 media_seeker=lambda pos: True,
-                position_tracker=PositionTracker(clock=lambda: now[0]),
+                clock=lambda: now[0],
             )
             client = create_app(app_state).test_client()
 
-            # Initial read at t=100.0
-            self.assertAlmostEqual(client.get("/api/media").get_json()["media"]["position"], 0.0)
+            first = client.get("/api/media").get_json()["media"]
+            self.assertAlmostEqual(first["position"], 12.5)
+            self.assertAlmostEqual(first["duration"], 120.0)
 
-            # Even if D-Bus still reports 0.0, position advances while playing.
-            now[0] = 102.5
-            self.assertAlmostEqual(client.get("/api/media").get_json()["media"]["position"], 2.5)
+            # Next read has updated position and missing duration -> uses new position & cached duration.
+            now[0] = 102.0
+            current_state[0] = MediaState(
+                status="playing",
+                url="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                title="Test Video",
+                position=15.25,
+                duration=None,
+                player="firefox",
+            )
+            second = client.get("/api/media").get_json()["media"]
+            self.assertAlmostEqual(second["position"], 15.25)
+            self.assertAlmostEqual(second["duration"], 120.0)
 
-            # Seek to 45.0s; immediate subsequent poll with D-Bus=0.0 must not jump to 0.
-            resp = client.post("/api/seek", json={"position": 45.0})
-            self.assertEqual(resp.status_code, 200)
-            now[0] = 103.0
-            self.assertAlmostEqual(client.get("/api/media").get_json()["media"]["position"], 45.5)
-
-            # If D-Bus later reports a real updated position, tracker syncs to it.
-            dbus_pos[0] = 60.0
+            # External seek causes MPRIS to report 0.0 while playing -> keep running instead of jumping to 0.
             now[0] = 104.0
-            self.assertAlmostEqual(client.get("/api/media").get_json()["media"]["position"], 60.0)
+            current_state[0] = MediaState(
+                status="playing",
+                url="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                title="Test Video",
+                position=0.0,
+                duration=None,
+                player="firefox",
+            )
+            third = client.get("/api/media").get_json()["media"]
+            self.assertAlmostEqual(third["position"], 17.25)
+            self.assertAlmostEqual(third["duration"], 120.0)
 
     def test_play_pause_endpoint(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
