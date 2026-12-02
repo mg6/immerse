@@ -8,7 +8,7 @@
 
 ### Overview
 
-- immerse is written in Python
+- immerse is a Flask app in Python
 - the server is run with `immerse` script
 - all data is stored under `XDG_DATA_HOME/immerse`
 - any generated or downloaded output is stored in `XDG_CACHE_HOME/immerse`

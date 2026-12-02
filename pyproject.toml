@@ -1,0 +1,20 @@
+[project]
+name = "immerse"
+version = "0.1.0"
+description = "Follow clickable media transcripts with live MPRIS playback highlighting"
+readme = "README.md"
+authors = [
+    { name = "Maciej Gamrat", email = "dev@gamrat.it" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "flask>=3.1.3",
+    "jeepney>=0.9.0",
+]
+
+[project.scripts]
+immerse = "immerse:main"
+
+[build-system]
+requires = ["uv_build>=0.12.13,<0.13.0"]
+build-backend = "uv_build"

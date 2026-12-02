@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>immerse</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --surface: #171a21;
+      --border: #262b36;
+      --text: #e6e9ef;
+      --muted: #8b93a7;
+      --accent: #7aa2f7;
+      --accent-soft: rgba(122, 162, 247, 0.14);
+      --playing: #9ece6a;
+    }
+
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f6f7f9;
+        --surface: #ffffff;
+        --border: #e2e6ee;
+        --text: #1c2029;
+        --muted: #667085;
+        --accent: #2563eb;
+        --accent-soft: rgba(37, 99, 235, 0.1);
+        --playing: #16a34a;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.5;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0.9rem 1.25rem;
+    }
+
+    .header-inner {
+      max-width: 780px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+
+    .meta {
+      min-width: 0;
+      flex: 1 1 320px;
+    }
+
+    .brand {
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
+
+    .title {
+      font-size: 1.05rem;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      font-size: 0.875rem;
+      color: var(--muted);
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.2rem 0.6rem;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      font-size: 0.8rem;
+      text-transform: capitalize;
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+
+    .status-pill.playing .status-dot {
+      background: var(--playing);
+    }
+
+    .time {
+      font-variant-numeric: tabular-nums;
+    }
+
+    button.follow-btn {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.25rem 0.6rem;
+      font-size: 0.8rem;
+      cursor: pointer;
+    }
+
+    button.follow-btn.active {
+      color: var(--accent);
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    main {
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 2rem 1.25rem 40vh;
+    }
+
+    .empty-state {
+      text-align: center;
+      color: var(--muted);
+      padding: 4rem 1rem;
+      font-size: 1rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    button.retry-btn {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid var(--accent);
+      border-radius: 6px;
+      padding: 0.45rem 0.9rem;
+      font-size: 0.9rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    button.retry-btn:hover {
+      filter: brightness(1.1);
+    }
+
+    .transcript {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+    }
+
+    .cue {
+      display: grid;
+      grid-template-columns: 3.75rem 1fr;
+      gap: 0.9rem;
+      align-items: baseline;
+      padding: 0.65rem 0.9rem;
+      border-radius: 10px;
+      cursor: pointer;
+      color: var(--muted);
+      transition: background-color 120ms ease, color 120ms ease, transform 120ms ease;
+    }
+
+    .cue:hover {
+      background: var(--surface);
+      color: var(--text);
+    }
+
+    .cue.active {
+      background: var(--accent-soft);
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .cue-time {
+      font-size: 0.8rem;
+      font-variant-numeric: tabular-nums;
+      color: var(--muted);
+      user-select: none;
+    }
+
+    .cue.active .cue-time {
+      color: var(--accent);
+    }
+
+    .cue-text {
+      font-size: 1.2rem;
+      line-height: 1.55;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="meta">
+        <div class="brand">immerse</div>
+        <div id="media-title" class="title">Waiting for media…</div>
+      </div>
+      <div class="controls">
+        <span id="status-pill" class="status-pill">
+          <span class="status-dot"></span>
+          <span id="status-text">idle</span>
+        </span>
+        <span id="media-time" class="time">0:00</span>
+        <button id="follow-btn" class="follow-btn active" type="button">Follow</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div id="content" class="empty-state">Start playing media in an MPRIS-compatible player.</div>
+  </main>
+
+  <script>
+    const titleEl = document.getElementById("media-title");
+    const statusPillEl = document.getElementById("status-pill");
+    const statusTextEl = document.getElementById("status-text");
+    const timeEl = document.getElementById("media-time");
+    const followBtn = document.getElementById("follow-btn");
+    const contentEl = document.getElementById("content");
+
+    let followEnabled = true;
+    let currentMediaUrl = null;
+    let currentMediaPlayer = null;
+    let transcriptLoadedUrl = null;
+    let transcriptInFlight = false;
+    let transcriptPollTimer = null;
+    let retryCountdownTimer = null;
+    let currentCues = [];
+    let cueElements = [];
+    let activeIndex = -1;
+
+    followBtn.addEventListener("click", () => {
+      followEnabled = !followEnabled;
+      followBtn.classList.toggle("active", followEnabled);
+      if (followEnabled && activeIndex >= 0 && cueElements[activeIndex]) {
+        cueElements[activeIndex].scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    });
+
+    function formatTime(seconds) {
+      if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
+      const total = Math.floor(seconds);
+      const hrs = Math.floor(total / 3600);
+      const mins = Math.floor((total % 3600) / 60);
+      const secs = total % 60;
+      const paddedSecs = String(secs).padStart(2, "0");
+      if (hrs > 0) {
+        return `${hrs}:${String(mins).padStart(2, "0")}:${paddedSecs}`;
+      }
+      return `${mins}:${paddedSecs}`;
+    }
+
+    function findActiveCueIndex(cues, position) {
+      let lo = 0;
+      let hi = cues.length - 1;
+      let candidate = -1;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        if (cues[mid].start <= position + 0.05) {
+          candidate = mid;
+          lo = mid + 1;
+        } else {
+          hi = mid - 1;
+        }
+      }
+      if (candidate >= 0 && position <= cues[candidate].end + 0.25) {
+        return candidate;
+      }
+      return -1;
+    }
+
+    async function seekTo(seconds) {
+      try {
+        const res = await fetch("/api/seek", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ position: seconds }),
+        });
+        if (res.ok) {
+          updateActiveCue(seconds, true);
+        }
+      } catch (err) {
+        console.error("Seek failed:", err);
+      }
+    }
+
+    function renderTranscript(cues) {
+      currentCues = cues;
+      cueElements = [];
+      activeIndex = -1;
+
+      const list = document.createElement("div");
+      list.className = "transcript";
+
+      for (let i = 0; i < cues.length; i++) {
+        const cue = cues[i];
+        const row = document.createElement("div");
+        row.className = "cue";
+        row.dataset.index = String(i);
+
+        const ts = document.createElement("span");
+        ts.className = "cue-time";
+        ts.textContent = formatTime(cue.start);
+
+        const text = document.createElement("span");
+        text.className = "cue-text";
+        text.textContent = cue.text;
+
+        row.appendChild(ts);
+        row.appendChild(text);
+        row.addEventListener("click", () => {
+          seekTo(cue.start);
+          updateActiveCue(cue.start, true);
+        });
+
+        list.appendChild(row);
+        cueElements.push(row);
+      }
+
+      contentEl.className = "";
+      contentEl.replaceChildren(list);
+    }
+
+    function clearTranscriptTimers() {
+      if (transcriptPollTimer !== null) {
+        clearTimeout(transcriptPollTimer);
+        transcriptPollTimer = null;
+      }
+      if (retryCountdownTimer !== null) {
+        clearInterval(retryCountdownTimer);
+        retryCountdownTimer = null;
+      }
+    }
+
+    function applyTranscript(url, player, transcript) {
+      if (url !== currentMediaUrl) return;
+      clearTranscriptTimers();
+
+      if (transcript.status === "ready" && transcript.cues.length > 0) {
+        transcriptLoadedUrl = url;
+        renderTranscript(transcript.cues);
+        return;
+      }
+
+      if (transcript.status === "loading") {
+        renderMessage("Downloading transcript via yt-dlp…");
+        transcriptPollTimer = setTimeout(() => {
+          transcriptPollTimer = null;
+          if (currentMediaUrl === url && transcriptLoadedUrl !== url) {
+            fetchTranscript(url, player);
+          }
+        }, 500);
+        return;
+      }
+
+      if (transcript.status === "idle") {
+        transcriptLoadedUrl = url;
+        renderMessage("Start playing media in an MPRIS-compatible player.");
+        return;
+      }
+
+      transcriptLoadedUrl = url;
+      const showRetry = transcript.status === "error" || transcript.status === "unavailable";
+      if (typeof transcript.retry_after === "number" && transcript.retry_after > 0) {
+        let remaining = transcript.retry_after;
+        renderMessage(`YouTube rate limit (429); retrying in ${remaining}s`, showRetry);
+        retryCountdownTimer = setInterval(() => {
+          remaining -= 1;
+          if (currentMediaUrl !== url) {
+            clearTranscriptTimers();
+            return;
+          }
+          if (remaining <= 0) {
+            clearTranscriptTimers();
+            transcriptLoadedUrl = null;
+            fetchTranscript(url, player);
+            return;
+          }
+          renderMessage(`YouTube rate limit (429); retrying in ${remaining}s`, showRetry);
+        }, 1000);
+      } else {
+        renderMessage(transcript.error || "No transcript available for this media.", showRetry);
+      }
+    }
+
+    async function fetchTranscript(url, player) {
+      if (!url || transcriptInFlight || transcriptLoadedUrl === url) return;
+      transcriptInFlight = true;
+      try {
+        const params = new URLSearchParams({ url });
+        if (player) params.set("player", player);
+        const res = await fetch(`/api/transcript?${params.toString()}`, { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        applyTranscript(url, player, data.transcript);
+      } catch (err) {
+        console.error("Failed to fetch transcript:", err);
+      } finally {
+        transcriptInFlight = false;
+      }
+    }
+
+    async function retryTranscript() {
+      try {
+        clearTranscriptTimers();
+        transcriptLoadedUrl = null;
+        const res = await fetch("/api/transcript/retry", { method: "POST" });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (currentMediaUrl && data.transcript) {
+          applyTranscript(currentMediaUrl, currentMediaPlayer, data.transcript);
+        }
+      } catch (err) {
+        console.error("Retry failed:", err);
+      }
+    }
+
+    function renderMessage(message, showRetry = false) {
+      currentCues = [];
+      cueElements = [];
+      activeIndex = -1;
+      contentEl.className = "empty-state";
+      const text = document.createElement("div");
+      text.textContent = message;
+      if (showRetry) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "retry-btn";
+        btn.textContent = "Try immediately";
+        btn.addEventListener("click", retryTranscript);
+        contentEl.replaceChildren(text, btn);
+      } else {
+        contentEl.replaceChildren(text);
+      }
+    }
+
+    function updateActiveCue(position, forceScroll = false) {
+      if (currentCues.length === 0) return;
+      const nextIndex = findActiveCueIndex(currentCues, position);
+      if (nextIndex === activeIndex && !forceScroll) return;
+
+      if (activeIndex >= 0 && cueElements[activeIndex]) {
+        cueElements[activeIndex].classList.remove("active");
+      }
+      activeIndex = nextIndex;
+      if (activeIndex >= 0 && cueElements[activeIndex]) {
+        const el = cueElements[activeIndex];
+        el.classList.add("active");
+        if (followEnabled) {
+          el.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+      }
+    }
+
+    async function pollMedia() {
+      try {
+        const res = await fetch("/api/media", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        const { media } = data;
+
+        titleEl.textContent = media.title || media.url || "Waiting for media…";
+        statusTextEl.textContent = media.status || "idle";
+        statusPillEl.classList.toggle("playing", media.status === "playing");
+
+        const posText = formatTime(media.position);
+        timeEl.textContent = media.duration
+          ? `${posText} / ${formatTime(media.duration)}`
+          : posText;
+
+        updateActiveCue(media.position || 0);
+
+        if (!media.url) {
+          if (currentMediaUrl !== null) {
+            currentMediaUrl = null;
+            currentMediaPlayer = null;
+            transcriptLoadedUrl = null;
+            clearTranscriptTimers();
+            renderMessage("Start playing media in an MPRIS-compatible player.");
+          }
+          return;
+        }
+
+        if (media.url !== currentMediaUrl) {
+          currentMediaUrl = media.url;
+          currentMediaPlayer = media.player || null;
+          transcriptLoadedUrl = null;
+          clearTranscriptTimers();
+          renderMessage("Loading transcript…");
+          fetchTranscript(currentMediaUrl, currentMediaPlayer);
+        }
+      } catch (err) {
+        console.error("Failed to fetch media state:", err);
+      }
+    }
+
+    async function togglePlayPause() {
+      try {
+        const res = await fetch("/api/play-pause", { method: "POST" });
+        if (res.ok) {
+          await pollMedia();
+        }
+      } catch (err) {
+        console.error("Play/pause failed:", err);
+      }
+    }
+
+    document.addEventListener("keydown", (event) => {
+      if (event.code !== "Space" || event.repeat || event.ctrlKey || event.metaKey || event.altKey) {
+        return;
+      }
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      event.preventDefault();
+      togglePlayPause();
+    });
+
+    pollMedia();
+    setInterval(pollMedia, 350);
+  </script>
+</body>
+</html>
