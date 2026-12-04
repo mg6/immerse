@@ -389,7 +389,7 @@
       transcriptLoadedUrl = url;
       const buttonLabel =
         transcript.status === "error" || transcript.status === "unavailable"
-          ? "Try immediately"
+          ? "Retry"
           : null;
       if (typeof transcript.retry_after === "number" && transcript.retry_after > 0) {
         let remaining = transcript.retry_after;

@@ -221,7 +221,7 @@ Second line.
             self.assertEqual(blocked.retry_after, 290)
             self.assertEqual(calls, ["dQw4w9WgXcQ"])
 
-            # "Try immediately" clears backoff and downloads right away.
+            # "Retry" clears backoff and downloads right away.
             fail_next[0] = False
             mgr.retry_transcript(url2)
             deadline = time.monotonic() + 2.0
