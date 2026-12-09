@@ -281,6 +281,8 @@ def download_youtube_subtitles(
         "--write-auto-subs",
         "--sub-format",
         "vtt/srt/best",
+        "--convert-subs",
+        "vtt",
         "--sub-langs",
         sub_lang,
         "--output",
