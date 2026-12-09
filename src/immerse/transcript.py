@@ -275,6 +275,9 @@ def download_youtube_subtitles(
     if cookies_browser:
         cmd.extend(["--cookies-from-browser", cookies_browser])
     cmd.extend([
+        # workarounds
+        "-f", "sleep",
+        #"--ignore-no-formats",
         "--no-playlist",
         "--skip-download",
         "--write-subs",
